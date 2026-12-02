@@ -381,7 +381,7 @@ Branches opened before the change are a different matter. The commit linting wor
    > [!NOTE]
    > This repository maintains a [linear commit history][43].
    >
-   > Always use [`rebase`][43] instead of `merge` when keeping your branch up to date with the `main` branch (see previous step).
+   > Always use [`rebase`][44] instead of `merge` when keeping your branch up to date with the `main` branch (see previous step).
 
 1. **Merge the PR**: Once approved and all status checks have passed, including the branch being up to date with main, you can trigger a `fast-forward` merge by adding the `fast-forward` label to the pull request. This will initiate an automated, permission-checked `fast-forward` merge process. Only users with `write` or `admin` permissions on the repository can trigger this action. If you're an external contributor, a maintainer may need to do this for you, as the automated process only responds to this tag when it has been added by an authorised user.
 
