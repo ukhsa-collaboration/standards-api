@@ -8,6 +8,7 @@ functions:
   - isApiInfoJsonSchema
   - hasRequiredProblemDetailsErrorResponses
   - hasUriVersioning
+  - hasValidLeadingCapability
 
 functionsDir: dist/functions
 
@@ -181,6 +182,20 @@ rules:
     description: 'The `info` object must have an `x-value-chain` that matches at least one of these values: prevent, detect, analyse, respond, cross-cutting or enabling.'
     message: 'Missing or wrong `info.x-value-chain`, {{error}}.'
     documentationUrl: https://ukhsa-collaboration.github.io/standards-org/api-design-guidelines/linting-rules/must/must-have-info-value-chain/
+
+  # MUST `info` object MUST include a valid `x-leading-capability` value from the controlled list of UKHSA Business Capabilities.
+  # => /docs/linting-rules/must/must-have-info-leading-capability.md
+
+  must-have-info-leading-capability:
+    given: $.info
+    severity: warn
+    then:
+      function: hasValidLeadingCapability
+      field: x-leading-capability
+    recommended: true
+    description: 'The `info` object must have an `x-leading-capability` that matches a valid UKHSA Business Capability.'
+    message: '{{error}}'
+    documentationUrl: https://ukhsa-collaboration.github.io/standards-org/api-design-guidelines/linting-rules/must/must-have-info-leading-capability/
 
   # MUST ALL requests MUST go through `https` protocol only
   # => /docs/linting-rules/must/must-use-https-protocol-only.md

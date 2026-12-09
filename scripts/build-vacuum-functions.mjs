@@ -1,4 +1,5 @@
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -8,6 +9,32 @@ const srcDir = path.join(projectRoot, 'dist', 'cjs', 'functions');
 const outDir = path.join(projectRoot, 'dist', 'functions');
 
 const header = '// Vacuum-compatible wrapper generated from compiled functions\n';
+
+// Used only here, at build time in plain Node, to resolve sibling modules
+// below and to probe whether a compiled file exports a callable rule
+// function. None of this runs inside Vacuum's sandbox.
+const requireFn = createRequire(import.meta.url);
+const LOCAL_REQUIRE_RE = /require\((['"])(\.\.?\/[^'"]+)\1\)/g;
+
+/**
+ * Vacuum loads each custom function as a standalone script with no local
+ * module resolution, so a compiled function that `require()`s a sibling
+ * file (e.g. a generated data module such as `ukhsaBusinessCapabilities.js`)
+ * would fail to load there. Replace every such relative `require(...)` call
+ * with a literal of that sibling's actual exported value, so the final
+ * script is fully self-contained.
+ *
+ * This only rewrites relative requires (`./foo`, `../foo`); requires of
+ * packages are left untouched (and would fail the same way if present —
+ * Vacuum's sandbox has no npm resolution either).
+ */
+function inlineLocalRequires(code, fileDir) {
+  return code.replace(LOCAL_REQUIRE_RE, (fullMatch, _quote, relPath) => {
+    const resolved = path.resolve(fileDir, relPath);
+    const mod = requireFn(resolved);
+    return JSON.stringify(mod);
+  });
+}
 
 async function buildVacuumFunctions() {
   await mkdir(outDir, { recursive: true });
@@ -25,10 +52,28 @@ async function buildVacuumFunctions() {
     throw new Error(`No compiled functions found in ${srcDir}. Run the TypeScript build first.`);
   }
 
+  // `tsc -p tsconfig.vacuum.json` emits CommonJS, but the root package.json
+  // sets `"type": "module"`, so plain `require()` of these `.js` files would
+  // otherwise be rejected as ESM. Mark this subtree CommonJS so `requireFn`
+  // below (and `inlineLocalRequires`'s sibling lookups) can load them.
+  await writeFile(path.join(projectRoot, 'dist', 'cjs', 'package.json'), '{"type":"commonjs"}\n', 'utf8');
+
   for (const file of entries) {
     const name = path.basename(file, '.js');
+    const filePath = path.join(srcDir, file);
 
-    const code = await readFile(path.join(srcDir, file), 'utf8');
+    // Pure data modules (no `runRule`/`default` function export) exist only
+    // to be inlined into other functions above; they are not themselves
+    // usable Vacuum functions, so skip emitting a wrapper for them.
+    const exported = requireFn(filePath);
+    const exportsCallable =
+      typeof exported.runRule === 'function' || typeof exported.default === 'function';
+    if (!exportsCallable) {
+      continue;
+    }
+
+    const rawCode = await readFile(filePath, 'utf8');
+    const code = inlineLocalRequires(rawCode, srcDir);
     const indented = code
       .split('\n')
       .map((line) => `  ${line}`)
